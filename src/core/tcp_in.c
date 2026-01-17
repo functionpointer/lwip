@@ -61,6 +61,8 @@
 
 #include <string.h>
 
+#include <USB.h>
+
 #ifdef LWIP_HOOK_FILENAME
 #include LWIP_HOOK_FILENAME
 #endif
@@ -117,6 +119,7 @@ static void tcp_remove_sacks_gt(struct tcp_pcb *pcb, u32_t seq);
 void
 tcp_input(struct pbuf *p, struct netif *inp)
 {
+  debug_put_gca(LWIP_TCP_INPUT, true);
   struct tcp_pcb *pcb, *prev;
   struct tcp_pcb_listen *lpcb;
 #if SO_REUSE
@@ -308,6 +311,7 @@ tcp_input(struct pbuf *p, struct netif *inp)
           tcp_timewait_input(pcb);
         }
         pbuf_free(p);
+        debug_put_gca(LWIP_TCP_INPUT, false);
         return;
       }
     }
@@ -380,6 +384,7 @@ tcp_input(struct pbuf *p, struct netif *inp)
         tcp_listen_input(lpcb);
       }
       pbuf_free(p);
+      debug_put_gca(LWIP_TCP_INPUT, false);
       return;
     }
   }
@@ -395,6 +400,7 @@ tcp_input(struct pbuf *p, struct netif *inp)
   if ((pcb != NULL) && LWIP_HOOK_TCP_INPACKET_PCB(pcb, tcphdr, tcphdr_optlen,
       tcphdr_opt1len, tcphdr_opt2, p) != ERR_OK) {
     pbuf_free(p);
+    debug_put_gca(LWIP_TCP_INPUT, false);
     return;
   }
 #endif
@@ -584,11 +590,13 @@ aborted:
 
   LWIP_ASSERT("tcp_input: tcp_pcbs_sane()", tcp_pcbs_sane());
   PERF_STOP("tcp_input");
+  debug_put_gca(LWIP_TCP_INPUT, false);
   return;
 dropped:
   TCP_STATS_INC(tcp.drop);
   MIB2_STATS_INC(mib2.tcpinerrs);
   pbuf_free(p);
+  debug_put_gca(LWIP_TCP_INPUT, false);
 }
 
 /** Called from tcp_input to check for TF_CLOSED flag. This results in closing
@@ -599,6 +607,7 @@ dropped:
 static int
 tcp_input_delayed_close(struct tcp_pcb *pcb)
 {
+  debug_put_gca(LWIP_TCP_INPUT_DELAYED_CLOSE, true);
   LWIP_ASSERT("tcp_input_delayed_close: invalid pcb", pcb != NULL);
 
   if (recv_flags & TF_CLOSED) {
@@ -612,8 +621,10 @@ tcp_input_delayed_close(struct tcp_pcb *pcb)
     }
     tcp_pcb_remove(&tcp_active_pcbs, pcb);
     tcp_free(pcb);
+    debug_put_gca(LWIP_TCP_INPUT_DELAYED_CLOSE, false);
     return 1;
   }
+  debug_put_gca(LWIP_TCP_INPUT_DELAYED_CLOSE, false);
   return 0;
 }
 

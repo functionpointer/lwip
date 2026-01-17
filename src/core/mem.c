@@ -67,6 +67,8 @@
 #include <stdlib.h> /* for malloc()/free() */
 #endif
 
+#include <USB.h>
+
 /* This is overridable for tests only... */
 #ifndef LWIP_MEM_ILLEGAL_FREE
 #define LWIP_MEM_ILLEGAL_FREE(msg)         LWIP_ASSERT(msg, 0)
@@ -685,12 +687,15 @@ mem_free(void *rmem)
 void *
 mem_trim(void *rmem, mem_size_t new_size)
 {
+  debug_put(LWIP_MEM_TRIM, true);
+  debug_toggle(LWIP_ALIVE);
   mem_size_t size, newsize;
   mem_size_t ptr, ptr2;
   struct mem *mem, *mem2;
+    debug_toggle(LWIP_ALIVE);
   /* use the FREE_PROTECT here: it protects with sem OR SYS_ARCH_PROTECT */
   LWIP_MEM_FREE_DECL_PROTECT();
-
+    debug_toggle(LWIP_ALIVE);
   /* Expand the size of the allocated memory region so that we can
      adjust for alignment. */
   newsize = (mem_size_t)LWIP_MEM_ALIGN_SIZE(new_size);
@@ -698,49 +703,63 @@ mem_trim(void *rmem, mem_size_t new_size)
     /* every data block must be at least MIN_SIZE_ALIGNED long */
     newsize = MIN_SIZE_ALIGNED;
   }
+    debug_toggle(LWIP_ALIVE);
 #if MEM_OVERFLOW_CHECK
   newsize += MEM_SANITY_REGION_BEFORE_ALIGNED + MEM_SANITY_REGION_AFTER_ALIGNED;
 #endif
   if ((newsize > MEM_SIZE_ALIGNED) || (newsize < new_size)) {
+      debug_put(LWIP_MEM_TRIM, false);
     return NULL;
   }
+    debug_toggle(LWIP_ALIVE);
 
   LWIP_ASSERT("mem_trim: legal memory", (u8_t *)rmem >= (u8_t *)ram &&
               (u8_t *)rmem < (u8_t *)ram_end);
 
+  debug_toggle(LWIP_ALIVE);
   if ((u8_t *)rmem < (u8_t *)ram || (u8_t *)rmem >= (u8_t *)ram_end) {
     LWIP_DEBUGF(MEM_DEBUG | LWIP_DBG_LEVEL_SEVERE, ("mem_trim: illegal memory\n"));
     /* protect mem stats from concurrent access */
     MEM_STATS_INC_LOCKED(illegal);
+      debug_put(LWIP_MEM_TRIM, false);
     return rmem;
   }
+    debug_toggle(LWIP_ALIVE);
   /* Get the corresponding struct mem ... */
   /* cast through void* to get rid of alignment warnings */
   mem = (struct mem *)(void *)((u8_t *)rmem - (SIZEOF_STRUCT_MEM + MEM_SANITY_OFFSET));
+    debug_toggle(LWIP_ALIVE);
 #if MEM_OVERFLOW_CHECK
   mem_overflow_check_element(mem);
 #endif
   /* ... and its offset pointer */
   ptr = mem_to_ptr(mem);
+    debug_toggle(LWIP_ALIVE);
 
   size = (mem_size_t)((mem_size_t)(mem->next - ptr) - (SIZEOF_STRUCT_MEM + MEM_SANITY_OVERHEAD));
   LWIP_ASSERT("mem_trim can only shrink memory", newsize <= size);
+      debug_toggle(LWIP_ALIVE);
   if (newsize > size) {
     /* not supported */
+      debug_put(LWIP_MEM_TRIM, false);
     return NULL;
   }
+      debug_toggle(LWIP_ALIVE);
   if (newsize == size) {
     /* No change in size, simply return */
+      debug_put(LWIP_MEM_TRIM, false);
     return rmem;
   }
 
   /* protect the heap from concurrent access */
   LWIP_MEM_FREE_PROTECT();
+      debug_toggle(LWIP_ALIVE);
 
   mem2 = ptr_to_mem(mem->next);
   if (mem2->used == 0) {
     /* The next struct is unused, we can simply move it at little */
     mem_size_t next;
+          debug_toggle(LWIP_ALIVE);
     LWIP_ASSERT("invalid next ptr", mem->next != MEM_SIZE_ALIGNED);
     /* remember the old next pointer */
     next = mem2->next;
@@ -749,6 +768,7 @@ mem_trim(void *rmem, mem_size_t new_size)
     if (lfree == mem2) {
       lfree = ptr_to_mem(ptr2);
     }
+          debug_toggle(LWIP_ALIVE);
     mem2 = ptr_to_mem(ptr2);
     mem2->used = 0;
     /* restore the next pointer */
@@ -757,12 +777,14 @@ mem_trim(void *rmem, mem_size_t new_size)
     mem2->prev = ptr;
     /* link mem to it */
     mem->next = ptr2;
+          debug_toggle(LWIP_ALIVE);
     /* last thing to restore linked list: as we have moved mem2,
      * let 'mem2->next->prev' point to mem2 again. but only if mem2->next is not
      * the end of the heap */
     if (mem2->next != MEM_SIZE_ALIGNED) {
       ptr_to_mem(mem2->next)->prev = ptr2;
     }
+          debug_toggle(LWIP_ALIVE);
     MEM_STATS_DEC_USED(used, (size - newsize));
     /* no need to plug holes, we've already done that */
   } else if (newsize + SIZEOF_STRUCT_MEM + MIN_SIZE_ALIGNED <= size) {
@@ -774,7 +796,9 @@ mem_trim(void *rmem, mem_size_t new_size)
      *       region that couldn't hold data, but when mem->next gets freed,
      *       the 2 regions would be combined, resulting in more free memory */
     ptr2 = (mem_size_t)(ptr + SIZEOF_STRUCT_MEM + newsize);
+          debug_toggle(LWIP_ALIVE);
     LWIP_ASSERT("invalid next ptr", mem->next != MEM_SIZE_ALIGNED);
+          debug_toggle(LWIP_ALIVE);
     mem2 = ptr_to_mem(ptr2);
     if (mem2 < lfree) {
       lfree = mem2;
@@ -783,9 +807,11 @@ mem_trim(void *rmem, mem_size_t new_size)
     mem2->next = mem->next;
     mem2->prev = ptr;
     mem->next = ptr2;
+          debug_toggle(LWIP_ALIVE);
     if (mem2->next != MEM_SIZE_ALIGNED) {
       ptr_to_mem(mem2->next)->prev = ptr2;
     }
+          debug_toggle(LWIP_ALIVE);
     MEM_STATS_DEC_USED(used, (size - newsize));
     /* the original mem->next is used, so no need to plug holes! */
   }
@@ -799,10 +825,12 @@ mem_trim(void *rmem, mem_size_t new_size)
   mem_overflow_init_element(mem, new_size);
 #endif
   MEM_SANITY();
+        debug_toggle(LWIP_ALIVE);
 #if LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT
   mem_free_count = 1;
 #endif /* LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT */
   LWIP_MEM_FREE_UNPROTECT();
+    debug_put(LWIP_MEM_TRIM, false);
   return rmem;
 }
 

@@ -86,6 +86,8 @@
 
 #include <string.h>
 
+#include <USB.h>
+
 #define SIZEOF_STRUCT_PBUF        LWIP_MEM_ALIGN_SIZE(sizeof(struct pbuf))
 /* Since the pool is created in memp, PBUF_POOL_BUFSIZE will be automatically
    aligned there. Therefore, PBUF_POOL_BUFSIZE_ALIGNED can be used here. */
@@ -127,6 +129,7 @@ static
 void
 pbuf_free_ooseq(void)
 {
+  debug_put_gca(LWIP_PBUF_FREE_OOSEQ, true);
   struct tcp_pcb *pcb;
   SYS_ARCH_SET(pbuf_free_ooseq_pending, 0);
 
@@ -135,9 +138,11 @@ pbuf_free_ooseq(void)
       /** Free the ooseq pbufs of one PCB only */
       LWIP_DEBUGF(PBUF_DEBUG | LWIP_DBG_TRACE, ("pbuf_free_ooseq: freeing out-of-sequence pbufs\n"));
       tcp_free_ooseq(pcb);
+      debug_put_gca(LWIP_PBUF_FREE_OOSEQ, false);
       return;
     }
   }
+  debug_put_gca(LWIP_PBUF_FREE_OOSEQ, false);
 }
 
 #if !NO_SYS

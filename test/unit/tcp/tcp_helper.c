@@ -19,6 +19,7 @@ const ip_addr_t test_netmask = IPADDR4_INIT_BYTES(255, 255, 255, 0);
 static void
 tcp_remove(struct tcp_pcb* pcb_list)
 {
+  debug_put_gca(LWIP_TCP_REMOVE, true);
   struct tcp_pcb *pcb = pcb_list;
   struct tcp_pcb *pcb2;
 
@@ -31,6 +32,7 @@ tcp_remove(struct tcp_pcb* pcb_list)
       tcp_abort(pcb2);
     }
   }
+  debug_put_gca(LWIP_TCP_REMOVE, false);
 }
 
 /** Remove all pcbs on listen-, active- and time-wait-list (bound- isn't exported). */

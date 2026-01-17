@@ -114,6 +114,8 @@
 
 #include <string.h>
 
+#include <USB.h>
+
 #ifdef LWIP_HOOK_FILENAME
 #include LWIP_HOOK_FILENAME
 #endif
@@ -1195,6 +1197,8 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
 void
 tcp_slowtmr(void)
 {
+  debug_put_gca(LWIP_TCP_SLOWTMR, true);
+
   struct tcp_pcb *pcb, *prev;
   tcpwnd_size_t eff_wnd;
   u8_t pcb_remove;      /* flag if a PCB should be removed */
@@ -1471,6 +1475,7 @@ tcp_slowtmr_start:
       pcb = pcb->next;
     }
   }
+  debug_put_gca(LWIP_TCP_SLOWTMR, false);
 }
 
 /**
@@ -1482,6 +1487,7 @@ tcp_slowtmr_start:
 void
 tcp_fasttmr(void)
 {
+  debug_put_gca(LWIP_TCP_FASTTMR, true);
   struct tcp_pcb *pcb;
 
   ++tcp_timer_ctr;
@@ -1523,6 +1529,7 @@ tcp_fasttmr_start:
       pcb = pcb->next;
     }
   }
+  debug_put_gca(LWIP_TCP_FASTTMR, false);
 }
 
 /** Call tcp_output for all active pcbs that have TF_NAGLEMEMERR set */
@@ -2308,6 +2315,7 @@ tcp_eff_send_mss_netif(u16_t sendmss, struct netif *outif, const ip_addr_t *dest
 static void
 tcp_netif_ip_addr_changed_pcblist(const ip_addr_t *old_addr, struct tcp_pcb *pcb_list)
 {
+  debug_put_gca(LWIP_TCP_NETIF_IP_ADDR_CHANGED_PCBLIST, true);
   struct tcp_pcb *pcb;
   pcb = pcb_list;
 
@@ -2330,6 +2338,7 @@ tcp_netif_ip_addr_changed_pcblist(const ip_addr_t *old_addr, struct tcp_pcb *pcb
       pcb = pcb->next;
     }
   }
+  debug_put_gca(LWIP_TCP_NETIF_IP_ADDR_CHANGED_PCBLIST, false);
 }
 
 /** This function is called from netif.c when address is changed or netif is removed
