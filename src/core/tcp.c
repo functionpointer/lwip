@@ -196,6 +196,34 @@ static err_t tcp_close_shutdown_fin(struct tcp_pcb *pcb);
 static void tcp_ext_arg_invoke_callbacks_destroyed(struct tcp_pcb_ext_args *ext_args);
 #endif
 
+void tcp_check_lists_ok() {
+  //debug_put(LWIP_TCP_LISTS_OK, true);
+  struct tcp_pcb *pcb;
+  for (pcb = tcp_active_pcbs; pcb != NULL; pcb = pcb->next) {
+    if(!((pcb->next) != pcb)) {
+      __breakpoint();
+      break;
+    }
+  }
+  //debug_put(LWIP_TCP_LISTS_OK,false);
+}
+
+void tcp_check_list_not_contains(struct tcp_pcb *bonus) {
+  debug_put(LWIP_TCP_LISTS_OK, true);
+  struct tcp_pcb *pcb;
+  for (pcb = tcp_active_pcbs; pcb != NULL; pcb = pcb->next) {
+    if(pcb == bonus) {
+      __breakpoint();
+      break;
+    }
+    if(!((pcb->next) != pcb)) {
+      __breakpoint();
+      break;
+    }
+  }
+  debug_put(LWIP_TCP_LISTS_OK,false);
+}
+
 /**
  * Initialize this module.
  */
@@ -215,6 +243,7 @@ tcp_free(struct tcp_pcb *pcb)
 #if LWIP_TCP_PCB_NUM_EXT_ARGS
   tcp_ext_arg_invoke_callbacks_destroyed(pcb->ext_args);
 #endif
+  tcp_check_list_not_contains(pcb);
   memp_free(MEMP_TCP_PCB, pcb);
 }
 
@@ -461,6 +490,13 @@ tcp_close_shutdown_fin(struct tcp_pcb *pcb)
   return err;
 }
 
+void tcp_ensure_not_freed(struct tcp_pcb *pcb) {
+  if(pcb == NULL) {
+    __breakpoint();
+  }
+  memp_ensure_not_freed(MEMP_TCP_PCB, pcb);
+}
+
 /**
  * @ingroup tcp_raw
  * Closes the connection held by the PCB.
@@ -489,6 +525,7 @@ tcp_close(struct tcp_pcb *pcb)
 
   LWIP_ERROR("tcp_close: invalid pcb", pcb != NULL, return ERR_ARG);
   LWIP_DEBUGF(TCP_DEBUG, ("tcp_close: closing in "));
+  tcp_ensure_not_freed(pcb);
 
   tcp_debug_print_state(pcb->state);
 
@@ -1077,6 +1114,8 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
   err_t ret;
   u32_t iss;
   u16_t old_local_port;
+  debug_put(LWIP_TCP_CONNECT, true);
+  tcp_check_list_not_contains(pcb);
 
   LWIP_ASSERT_CORE_LOCKED();
 
@@ -1097,6 +1136,7 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
   }
   if (netif == NULL) {
     /* Don't even try to send a SYN packet if we have no route since that will fail. */
+      debug_put(LWIP_TCP_CONNECT, false);
     return ERR_RTE;
   }
 
@@ -1104,6 +1144,7 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
   if (ip_addr_isany(&pcb->local_ip)) {
     const ip_addr_t *local_ip = ip_netif_get_local_ip(netif, ipaddr);
     if (local_ip == NULL) {
+            debug_put(LWIP_TCP_CONNECT, false);
       return ERR_RTE;
     }
     ip_addr_copy(pcb->local_ip, *local_ip);
@@ -1122,6 +1163,7 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
   if (pcb->local_port == 0) {
     pcb->local_port = tcp_new_port();
     if (pcb->local_port == 0) {
+            debug_put(LWIP_TCP_CONNECT, false);
       return ERR_BUF;
     }
   } else {
@@ -1139,6 +1181,7 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
               ip_addr_eq(&cpcb->local_ip, &pcb->local_ip) &&
               ip_addr_eq(&cpcb->remote_ip, ipaddr)) {
             /* linux returns EISCONN here, but ERR_USE should be OK for us */
+                  debug_put(LWIP_TCP_CONNECT, false);
             return ERR_USE;
           }
         }
@@ -1147,7 +1190,9 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
 #endif /* SO_REUSE */
   }
 
+  tcp_check_list_not_contains(pcb);
   iss = tcp_next_iss(pcb);
+  tcp_check_list_not_contains(pcb);
   pcb->rcv_nxt = 0;
   pcb->snd_nxt = iss;
   pcb->lastack = iss - 1;
@@ -1172,18 +1217,22 @@ tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ipaddr, u16_t port,
 #endif /* LWIP_CALLBACK_API */
 
   /* Send a SYN together with the MSS option. */
+  tcp_check_list_not_contains(pcb);
   ret = tcp_enqueue_flags(pcb, TCP_SYN);
+  tcp_check_list_not_contains(pcb);
   if (ret == ERR_OK) {
     /* SYN segment was enqueued, changed the pcbs state now */
     pcb->state = SYN_SENT;
     if (old_local_port != 0) {
       TCP_RMV(&tcp_bound_pcbs, pcb);
     }
+    tcp_check_list_not_contains(pcb);
     TCP_REG_ACTIVE(pcb);
     MIB2_STATS_INC(mib2.tcpactiveopens);
 
     tcp_output(pcb);
   }
+        debug_put(LWIP_TCP_CONNECT, false);
   return ret;
 }
 
@@ -1847,34 +1896,47 @@ tcp_alloc(u8_t prio)
   struct tcp_pcb *pcb;
 
   LWIP_ASSERT_CORE_LOCKED();
-
+  
+  debug_toggle(LWIP_ALIVE);
   pcb = (struct tcp_pcb *)memp_malloc(MEMP_TCP_PCB);
+  if(pcb != NULL) {
+    tcp_check_list_not_contains(pcb);
+  }
   if (pcb == NULL) {
     /* Try to send FIN for all pcbs stuck in TF_CLOSEPEND first */
+    debug_toggle(LWIP_ALIVE);
     tcp_handle_closepend();
 
     /* Try killing oldest connection in TIME-WAIT. */
     LWIP_DEBUGF(TCP_DEBUG, ("tcp_alloc: killing off oldest TIME-WAIT connection\n"));
     tcp_kill_timewait();
+
+    debug_toggle(LWIP_ALIVE);
     /* Try to allocate a tcp_pcb again. */
     pcb = (struct tcp_pcb *)memp_malloc(MEMP_TCP_PCB);
     if (pcb == NULL) {
+      debug_toggle(LWIP_ALIVE);
       /* Try killing oldest connection in LAST-ACK (these wouldn't go to TIME-WAIT). */
       LWIP_DEBUGF(TCP_DEBUG, ("tcp_alloc: killing off oldest LAST-ACK connection\n"));
       tcp_kill_state(LAST_ACK);
       /* Try to allocate a tcp_pcb again. */
+      debug_toggle(LWIP_ALIVE);
       pcb = (struct tcp_pcb *)memp_malloc(MEMP_TCP_PCB);
       if (pcb == NULL) {
+        debug_toggle(LWIP_ALIVE);
         /* Try killing oldest connection in CLOSING. */
         LWIP_DEBUGF(TCP_DEBUG, ("tcp_alloc: killing off oldest CLOSING connection\n"));
         tcp_kill_state(CLOSING);
+        debug_toggle(LWIP_ALIVE);
         /* Try to allocate a tcp_pcb again. */
         pcb = (struct tcp_pcb *)memp_malloc(MEMP_TCP_PCB);
         if (pcb == NULL) {
+                debug_toggle(LWIP_ALIVE);
           /* Try killing oldest active connection with lower priority than the new one. */
           LWIP_DEBUGF(TCP_DEBUG, ("tcp_alloc: killing oldest connection with prio lower than %d\n", prio));
           tcp_kill_prio(prio);
           /* Try to allocate a tcp_pcb again. */
+                debug_toggle(LWIP_ALIVE);
           pcb = (struct tcp_pcb *)memp_malloc(MEMP_TCP_PCB);
           if (pcb != NULL) {
             /* adjust err stats: memp_malloc failed multiple times before */
@@ -1959,7 +2021,10 @@ tcp_alloc(u8_t prio)
 struct tcp_pcb *
 tcp_new(void)
 {
-  return tcp_alloc(TCP_PRIO_NORMAL);
+  debug_put(LWIP_TCP_NEW, true);
+  struct tcp_pcb *ret = tcp_alloc(TCP_PRIO_NORMAL);
+  debug_put(LWIP_TCP_NEW, false);
+  return ret;
 }
 
 /**

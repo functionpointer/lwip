@@ -60,6 +60,9 @@ typedef enum {
 
 extern const struct memp_desc* const memp_pools[MEMP_MAX];
 
+void memp_mark_unused(void *mem);
+void memp_mark_used(void *mem);
+
 /**
  * @ingroup mempool
  * Declare prototype for private memory pool if it is used in multiple files

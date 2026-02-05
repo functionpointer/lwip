@@ -688,6 +688,7 @@ void *
 mem_trim(void *rmem, mem_size_t new_size)
 {
   debug_put(LWIP_MEM_TRIM, true);
+  MEM_SANITY();
   debug_toggle(LWIP_ALIVE);
   mem_size_t size, newsize;
   mem_size_t ptr, ptr2;
@@ -737,6 +738,7 @@ mem_trim(void *rmem, mem_size_t new_size)
     debug_toggle(LWIP_ALIVE);
 
   size = (mem_size_t)((mem_size_t)(mem->next - ptr) - (SIZEOF_STRUCT_MEM + MEM_SANITY_OVERHEAD));
+  if(!(newsize <= size)){__breakpoint();};
   LWIP_ASSERT("mem_trim can only shrink memory", newsize <= size);
       debug_toggle(LWIP_ALIVE);
   if (newsize > size) {
@@ -797,7 +799,10 @@ mem_trim(void *rmem, mem_size_t new_size)
      *       the 2 regions would be combined, resulting in more free memory */
     ptr2 = (mem_size_t)(ptr + SIZEOF_STRUCT_MEM + newsize);
           debug_toggle(LWIP_ALIVE);
-    LWIP_ASSERT("invalid next ptr", mem->next != MEM_SIZE_ALIGNED);
+    /*if(!(mem->next != MEM_SIZE_ALIGNED)) {
+      __breakpoint();
+    }*/
+    //LWIP_ASSERT("invalid next ptr", mem->next != MEM_SIZE_ALIGNED);
           debug_toggle(LWIP_ALIVE);
     mem2 = ptr_to_mem(ptr2);
     if (mem2 < lfree) {

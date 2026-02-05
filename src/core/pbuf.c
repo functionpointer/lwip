@@ -448,6 +448,12 @@ pbuf_realloc(struct pbuf *p, u16_t new_len)
 #endif /* LWIP_SUPPORT_CUSTOM_PBUF */
      ) {
     /* reallocate and adjust the length of the pbuf that will be split */
+    /*{
+      LWIP_MEM_ALIGN_SIZE((sizeof(struct mem)));
+      mem_size_t size = (mem_size_t)((mem_size_t)(q->next - mem_to_ptr(q)) - (SIZEOF_STRUCT_MEM + MEM_SANITY_OVERHEAD));
+      mem_size_t newsize = (mem_size_t)(((u8_t *)q->payload - (u8_t *)q) + rem_len);
+      if(newsize > size){__breakpoint();};
+    }*/
     struct pbuf *r = (struct pbuf *)mem_trim(q, (mem_size_t)(((u8_t *)q->payload - (u8_t *)q) + rem_len));
     LWIP_ASSERT("mem_trim returned r == NULL", r != NULL);
     /* help to detect faulty overridden implementation of mem_trim */

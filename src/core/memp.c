@@ -83,6 +83,9 @@ const struct memp_desc *const memp_pools[MEMP_MAX] = {
 #include "lwip/priv/memp_std.h"
 };
 
+#include <USB.h>
+#include <stdbool.h>
+
 #ifdef LWIP_HOOK_FILENAME
 #include LWIP_HOOK_FILENAME
 #endif
@@ -114,6 +117,67 @@ memp_sanity(const struct memp_desc *desc)
 
   return 1;
 }
+
+void memp_ensure_not_freed(memp_t type, void *mem) {
+  const struct memp_desc *desc = memp_pools[type];
+  memp_sanity(desc);
+  struct memp *t;
+  struct memp *memp = (struct memp *)(void *)((u8_t *)mem - MEMP_SIZE);
+
+  t = *desc->tab;
+  if (t != NULL) {
+    for (; (t != NULL); t = t->next) {
+      if (memp == t) {
+        __breakpoint();
+      }
+    }
+  }
+}
+
+
+#define NUM_MARKED 10
+static void *marked[NUM_MARKED] = {0x0};
+void memp_mark_used(void *mem) {
+  noInterrupts();
+  for(int i=0;i<NUM_MARKED;i++) {
+    if(marked[i]==mem) {
+      __breakpoint();
+    }
+    if(marked[i]==0x0) {
+      marked[i]=mem;
+      interrupts();
+      return;
+    }
+  }
+  __breakpoint();
+  interrupts();
+}
+
+void memp_mark_unused(void *mem) {
+  noInterrupts();
+  for(int i=0;i<NUM_MARKED;i++) {
+    if(marked[i]==mem) {
+      marked[i]=0x0;
+      interrupts();
+      return;
+    }
+  }
+  __breakpoint();
+  interrupts();
+}
+
+void ensure_not_marked(struct tcp_pcb *mem) {
+  noInterrupts();
+  for(int i=0;i<NUM_MARKED;i++) {
+    if(marked[i]==mem) {
+      __breakpoint();
+      interrupts();
+      return;
+    }
+  }
+  interrupts();
+}
+
 #endif /* MEMP_SANITY_CHECK && !MEMP_MEM_MALLOC */
 
 #if MEMP_OVERFLOW_CHECK
@@ -249,7 +313,7 @@ do_memp_malloc_pool_fn(const struct memp_desc *desc, const char *file, const int
 {
   struct memp *memp;
   SYS_ARCH_DECL_PROTECT(old_level);
-
+  debug_put_norecurse(LWIP_MEMP_MALLOC, true);
 #if MEMP_MEM_MALLOC
   memp = (struct memp *)mem_malloc(MEMP_SIZE + MEMP_ALIGN_SIZE(desc->size));
   SYS_ARCH_PROTECT(old_level);
@@ -285,6 +349,7 @@ do_memp_malloc_pool_fn(const struct memp_desc *desc, const char *file, const int
       desc->stats->max = desc->stats->used;
     }
 #endif
+    debug_put_norecurse(LWIP_MEMP_MALLOC, false);
     SYS_ARCH_UNPROTECT(old_level);
     /* cast through u8_t* to get rid of alignment warnings */
     return ((u8_t *)memp + MEMP_SIZE);
@@ -292,6 +357,7 @@ do_memp_malloc_pool_fn(const struct memp_desc *desc, const char *file, const int
 #if MEMP_STATS
     desc->stats->err++;
 #endif
+    debug_put_norecurse(LWIP_MEMP_MALLOC, false);
     SYS_ARCH_UNPROTECT(old_level);
     LWIP_DEBUGF(MEMP_DEBUG | LWIP_DBG_LEVEL_SERIOUS, ("memp_malloc: out of memory in pool %s\n", desc->desc));
   }
@@ -360,6 +426,8 @@ do_memp_free_pool(const struct memp_desc *desc, void *mem)
 {
   struct memp *memp;
   SYS_ARCH_DECL_PROTECT(old_level);
+  debug_put_norecurse(LWIP_MEMP_FREE, true);
+  ensure_not_marked((struct tcp_pcb*)mem);
 
   LWIP_ASSERT("memp_free: mem properly aligned",
               ((mem_ptr_t)mem % MEM_ALIGNMENT) == 0);
@@ -377,8 +445,17 @@ do_memp_free_pool(const struct memp_desc *desc, void *mem)
   desc->stats->used--;
 #endif
 
+#if MEMP_SANITY_CHECK
+  LWIP_ASSERT("memp sanity", memp_sanity(desc));
+#endif
+  // check for double free
+  if(*desc->tab == memp) {
+    __breakpoint();
+  }
+
 #if MEMP_MEM_MALLOC
   LWIP_UNUSED_ARG(desc);
+  debug_put_norecurse(LWIP_MEMP_FREE, false);
   SYS_ARCH_UNPROTECT(old_level);
   mem_free(memp);
 #else /* MEMP_MEM_MALLOC */
@@ -389,6 +466,7 @@ do_memp_free_pool(const struct memp_desc *desc, void *mem)
   LWIP_ASSERT("memp sanity", memp_sanity(desc));
 #endif /* MEMP_SANITY_CHECK */
 
+  debug_put_norecurse(LWIP_MEMP_FREE, false);
   SYS_ARCH_UNPROTECT(old_level);
 #endif /* !MEMP_MEM_MALLOC */
 }

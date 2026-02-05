@@ -154,6 +154,8 @@ void *memp_malloc_pool(const struct memp_desc *desc);
 #endif
 void  memp_free_pool(const struct memp_desc* desc, void *mem);
 
+void memp_ensure_not_freed(memp_t type, void *mem);
+
 #ifdef __cplusplus
 }
 #endif

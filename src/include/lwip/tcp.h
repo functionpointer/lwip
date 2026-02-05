@@ -407,6 +407,9 @@ err_t lwip_tcp_event(void *arg, struct tcp_pcb *pcb,
 
 #endif /* LWIP_EVENT_API */
 
+void tcp_check_lists_ok();
+void tcp_check_list_not_contains(struct tcp_pcb *pcb);
+
 /* Application program's interface: */
 struct tcp_pcb * tcp_new     (void);
 struct tcp_pcb * tcp_new_ip_type (u8_t type);
@@ -468,6 +471,7 @@ struct tcp_pcb * tcp_listen_with_backlog(struct tcp_pcb *pcb, u8_t backlog);
 
 void             tcp_abort (struct tcp_pcb *pcb);
 err_t            tcp_close   (struct tcp_pcb *pcb);
+void tcp_ensure_not_freed(struct tcp_pcb *pcb);
 err_t            tcp_shutdown(struct tcp_pcb *pcb, int shut_rx, int shut_tx);
 
 err_t            tcp_write   (struct tcp_pcb *pcb, const void *dataptr, u16_t len,
